@@ -80,7 +80,6 @@ enum ParseState {
     Complete,
     Escape,
     StrongOpen,
-    StrongOpenEscape,
     WeakOpen,
     WeakOpenEscape,
     Comment,
@@ -117,11 +116,9 @@ impl ParseState {
                 },
                 Self::WeakOpenEscape => Self::WeakOpen,
                 Self::StrongOpen => match c {
-                    '\\' => Self::StrongOpenEscape,
                     '\'' => Self::Complete,
                     _ => Self::StrongOpen,
                 },
-                Self::StrongOpenEscape => Self::StrongOpen,
                 // Comments last the entire line.
                 Self::Comment => unreachable!("should have returned already"),
             };
@@ -170,7 +167,6 @@ impl<B: BufRead> Iterator for Lines<B> {
                         }
                         ParseState::Escape
                         | ParseState::StrongOpen
-                        | ParseState::StrongOpenEscape
                         | ParseState::WeakOpen
                         | ParseState::WeakOpenEscape
                         | ParseState::WhiteSpace => {}
@@ -247,5 +243,15 @@ mod tests {
         iter.remove_bom().unwrap();
         let first_line = iter.lines.next().unwrap().unwrap();
         assert_eq!(first_line, "key=value");
+    }
+
+    #[test]
+    fn backslash_before_closing_single_quote() {
+        let iter = Iter::new(Cursor::new(b"A='C:\\dir\\'\nB=2\n"));
+        let vars = iter.collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(
+            vars,
+            [("A".into(), "C:\\dir\\".into()), ("B".into(), "2".into())]
+        );
     }
 }
